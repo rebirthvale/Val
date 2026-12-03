@@ -1,0 +1,13 @@
+{
+  "name": "wms-outbound-management",
+  "version": "1.0.0",
+  "description": "Outbound Management module mockup aligned with WMS SRS and SOA Architectural Design specifications.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/outbound.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

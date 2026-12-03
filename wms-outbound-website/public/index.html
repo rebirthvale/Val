@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WMS — Outbound Management</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Login Screen (AuthService - Endpoint #1) -->
+  <section id="login-screen" class="login-wrapper">
+    <div class="login-card">
+      <div class="brand-header">
+        <div class="brand-badge">WMS</div>
+        <div>
+          <h1 data-i18n="appTitle">Warehouse Management System</h1>
+          <p class="subtitle" data-i18n="moduleSubtitle">Outbound Management Module (SRS + SOA)</p>
+        </div>
+      </div>
+
+      <form id="login-form" novalidate>
+        <div class="form-group">
+          <label for="login-username" data-i18n="username">Username</label>
+          <input id="login-username" name="username" type="text" placeholder="e.g. staff" autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label for="login-password" data-i18n="password">Password</label>
+          <input id="login-password" name="password" type="password" placeholder="••••••••" autocomplete="current-password" />
+        </div>
+        <div id="login-error" class="inline-alert error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-block" data-i18n="signIn">Sign In</button>
+      </form>
+
+      <div class="demo-accounts">
+        <p class="demo-title" data-i18n="quickRoleLogin">Quick Sign-In (SRS Roles)</p>
+        <div class="demo-grid">
+          <button type="button" class="role-card" data-username="staff" data-password="staff123">
+            <strong>Warehouse Staff</strong>
+            <span>Create · Edit/Cancel · View</span>
+          </button>
+          <button type="button" class="role-card" data-username="supervisor" data-password="supervisor123">
+            <strong>Warehouse Supervisor</strong>
+            <span>Confirm · Edit/Cancel · View</span>
+          </button>
+          <button type="button" class="role-card" data-username="admin" data-password="admin123">
+            <strong>Administrator</strong>
+            <span>View · Activity Logs</span>
+          </button>
+          <button type="button" class="role-card" data-username="superadmin" data-password="superadmin123">
+            <strong>Super Admin</strong>
+            <span>Full Outbound Access</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Authenticated Outbound Workspace -->
+  <div id="app-shell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-badge small">WMS</div>
+        <div>
+          <h1 class="topbar-title" data-i18n="outboundTitle">Outbound Management</h1>
+          <div class="topbar-meta">
+            <span id="user-display"></span>
+            <span id="role-badge" class="badge role-badge"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <label class="inline-control">
+          <span data-i18n="switchRole">Switch Role:</span>
+          <select id="role-switcher" aria-label="Switch Role">
+            <option value="staff">Warehouse Staff</option>
+            <option value="supervisor">Warehouse Supervisor</option>
+            <option value="admin">Administrator</option>
+            <option value="superadmin">Super Admin</option>
+          </select>
+        </label>
+
+        <button type="button" id="lang-toggle" class="btn btn-ghost" title="Toggle Language (NFR-10)">EN / ID</button>
+        <button type="button" id="reset-demo-btn" class="btn btn-ghost" data-i18n="resetData">Reset Data</button>
+        <button type="button" id="logout-btn" class="btn btn-outline" data-i18n="logout">Logout</button>
+      </div>
+    </header>
+
+    <nav class="tab-nav" aria-label="Outbound Use Cases">
+      <button type="button" class="tab-btn active" data-tab="view" data-i18n="tabView">View Outbound</button>
+      <button type="button" class="tab-btn" data-tab="create" id="nav-create" data-i18n="tabCreate">Create Outbound Transaction</button>
+      <button type="button" class="tab-btn" data-tab="confirm" id="nav-confirm" data-i18n="tabConfirm">Confirm Outbound Transaction</button>
+      <button type="button" class="tab-btn" data-tab="logs" id="nav-logs" data-i18n="tabLogs">Activity &amp; SOA Trace</button>
+    </nav>
+
+    <main class="main-content">
+      <!-- Stock Summary Strip (InventoryService) -->
+      <section class="stock-strip" aria-label="Warehouse Stock Snapshot">
+        <div class="strip-header">
+          <h2 data-i18n="stockSnapshot">Live Inventory Stock Snapshot (InventoryService)</h2>
+          <span class="muted-note" data-i18n="stockNote">Available = On-Hand − Reserved (NFR-04: cannot drop below 0)</span>
+        </div>
+        <div id="stock-cards" class="stock-cards"></div>
+      </section>
+
+      <!-- TAB 1: UC-20 View Outbound Transaction -->
+      <section id="tab-view" class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 data-i18n="viewHeading">View Outbound Transactions (UC-20)</h2>
+            <p class="panel-desc" data-i18n="viewDesc">Filter, inspect details, edit queued records, or jump to confirmation.</p>
+          </div>
+          <div class="header-actions">
+            <label class="toggle-chip">
+              <input type="checkbox" id="simulate-view-error" />
+              <span data-i18n="simViewError">Simulate load error</span>
+            </label>
+            <button type="button" id="refresh-view-btn" class="btn btn-secondary" data-i18n="refresh">Refresh</button>
+          </div>
+        </div>
+
+        <form id="filter-form" class="filter-bar">
+          <div class="form-group">
+            <label for="filter-search" data-i18n="searchLabel">Search</label>
+            <input id="filter-search" type="text" placeholder="OB-2026, DO ref, item, destination..." />
+          </div>
+          <div class="form-group">
+            <label for="filter-status" data-i18n="statusLabel">Status</label>
+            <select id="filter-status">
+              <option value="All">All</option>
+              <option value="Queued">Queued</option>
+              <option value="Under Correction">Under Correction</option>
+              <option value="Confirmed">Confirmed</option>
+              <option value="Cancelled">Cancelled</option>
+              <option value="Reversed">Reversed</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="filter-date-from" data-i18n="dateFrom">Date From</label>
+            <input id="filter-date-from" type="date" />
+          </div>
+          <div class="form-group">
+            <label for="filter-date-to" data-i18n="dateTo">Date To</label>
+            <input id="filter-date-to" type="date" />
+          </div>
+          <div class="filter-actions">
+            <button type="submit" class="btn btn-primary" data-i18n="applyFilters">Apply Filters</button>
+            <button type="button" id="clear-filters-btn" class="btn btn-ghost" data-i18n="clear">Clear</button>
+          </div>
+        </form>
+
+        <div id="view-error-banner" class="inline-alert error hidden"></div>
+        <div id="view-empty-banner" class="empty-state hidden">No Outbound transactions found</div>
+
+        <div class="table-wrap">
+          <table class="data-table" id="outbound-table">
+            <thead>
+              <tr>
+                <th>Tx No.</th>
+                <th>Item</th>
+                <th>Qty</th>
+                <th>Destination</th>
+                <th>Ref No.</th>
+                <th>Outbound Date</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="outbound-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 2: UC-18 Create Outbound Transaction -->
+      <section id="tab-create" class="panel hidden">
+        <div class="panel-header">
+          <div>
+            <h2 data-i18n="createHeading">Create Outbound Transaction (UC-18)</h2>
+            <p class="panel-desc" data-i18n="createDesc">Validates mandatory attributes, reserves stock atomically, and queues the transaction.</p>
+          </div>
+          <label class="toggle-chip">
+            <input type="checkbox" id="simulate-saga-fail" />
+            <span data-i18n="simSagaFail">Simulate Saga Step-3 Failure (500 Compensation)</span>
+          </label>
+        </div>
+
+        <form id="create-form" class="form-grid" novalidate>
+          <div class="form-group">
+            <label for="create-item"><span data-i18n="itemLabel">Item</span> <span class="req">*</span></label>
+            <select id="create-item" name="itemId"></select>
+            <small id="create-stock-hint" class="field-hint"></small>
+          </div>
+
+          <div class="form-group">
+            <label for="create-quantity"><span data-i18n="quantityLabel">Quantity</span> <span class="req">*</span></label>
+            <input id="create-quantity" name="quantity" type="number" min="1" step="1" placeholder="Enter quantity" />
+          </div>
+
+          <div class="form-group">
+            <label for="create-destination"><span data-i18n="destinationLabel">Destination</span> <span class="req">*</span></label>
+            <input id="create-destination" name="destination" type="text" placeholder="e.g. Jakarta Distribution Hub" />
+          </div>
+
+          <div class="form-group">
+            <label for="create-reference"><span data-i18n="referenceLabel">Reference No. (Delivery Order)</span> <span class="req">*</span></label>
+            <input id="create-reference" name="referenceNo" type="text" placeholder="e.g. DO-2026-0150" />
+          </div>
+
+          <div class="form-group">
+            <label for="create-date"><span data-i18n="outboundDateLabel">Outbound Date</span> <span class="req">*</span></label>
+            <input id="create-date" name="outboundDate" type="date" />
+          </div>
+
+          <div class="form-group span-2">
+            <label for="create-notes" data-i18n="notesLabel">Notes (Optional)</label>
+            <textarea id="create-notes" name="notes" rows="2" placeholder="Optional dispatch remarks..."></textarea>
+          </div>
+
+          <div class="form-actions span-2">
+            <button type="submit" class="btn btn-primary" data-i18n="submitCreate">Create Outbound Transaction</button>
+            <button type="button" id="reset-create-btn" class="btn btn-ghost" data-i18n="resetForm">Reset Form</button>
+          </div>
+        </form>
+
+        <div id="created-preview" class="preview-card hidden"></div>
+      </section>
+
+      <!-- TAB 3: UC-21 Confirm Outbound Transaction -->
+      <section id="tab-confirm" class="panel hidden">
+        <div class="panel-header">
+          <div>
+            <h2 data-i18n="confirmHeading">Confirm Outbound Transaction (UC-21)</h2>
+            <p class="panel-desc" data-i18n="confirmDesc">Review queued transactions, handle E1/E2 exceptions, and commit stock deductions.</p>
+          </div>
+          <div class="header-actions">
+            <label class="toggle-chip">
+              <input type="checkbox" id="simulate-queue-error" />
+              <span data-i18n="simQueueError">Simulate queue load error</span>
+            </label>
+            <button type="button" id="refresh-confirm-btn" class="btn btn-secondary" data-i18n="refreshQueue">Refresh Queue</button>
+          </div>
+        </div>
+
+        <div id="confirm-error-banner" class="inline-alert error hidden"></div>
+
+        <h3 class="section-subhead" data-i18n="queuedListHeading">Queued &amp; Under Correction Outbound Queue</h3>
+        <div id="confirm-queue-list" class="queue-cards"></div>
+
+        <h3 class="section-subhead" data-i18n="confirmedReversalHeading">Confirmed Transactions (E1 Post-Confirmation Reversal)</h3>
+        <div id="confirmed-reversal-list" class="queue-cards"></div>
+      </section>
+
+      <!-- TAB 4: Activity Log & SOA Trace Inspector -->
+      <section id="tab-logs" class="panel hidden">
+        <div class="panel-header">
+          <div>
+            <h2 data-i18n="logsHeading">Activity Log &amp; Live SOA Trace</h2>
+            <p class="panel-desc" data-i18n="logsDesc">Inspect X-Correlation-Id saga calls and ActivityLogService records (Endpoint #13: Administrator &amp; Super Admin).</p>
+          </div>
+          <button type="button" id="refresh-logs-btn" class="btn btn-secondary" data-i18n="refreshLogs">Refresh Logs</button>
+        </div>
+
+        <div class="split-grid">
+          <div>
+            <h3 class="section-subhead" data-i18n="recentTrace">Recent SOA Service Calls (Client Session)</h3>
+            <div id="soa-trace-list" class="trace-list"></div>
+          </div>
+          <div>
+            <h3 class="section-subhead" data-i18n="auditLogHeading">ActivityLogService Records (GET /api/v1/activity-logs)</h3>
+            <div id="activity-log-notice" class="inline-alert info hidden"></div>
+            <div id="activity-log-list" class="trace-list"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Detail Modal (UC-20) -->
+  <div id="detail-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h3 id="detail-modal-title">Outbound Transaction Detail</h3>
+        <button type="button" class="icon-close" data-close-modal="detail-modal">&times;</button>
+      </div>
+      <div id="detail-modal-body" class="modal-body"></div>
+      <div id="detail-modal-footer" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- Edit Modal (UC-19) -->
+  <div id="edit-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h3 data-i18n="editModalTitle">Edit Outbound Transaction (UC-19)</h3>
+        <button type="button" class="icon-close" data-close-modal="edit-modal">&times;</button>
+      </div>
+      <form id="edit-form" class="modal-body form-grid" novalidate>
+        <input type="hidden" id="edit-tx-id" />
+        <div class="form-group">
+          <label for="edit-item"><span data-i18n="itemLabel">Item</span> <span class="req">*</span></label>
+          <select id="edit-item"></select>
+        </div>
+        <div class="form-group">
+          <label for="edit-quantity"><span data-i18n="quantityLabel">Quantity</span> <span class="req">*</span></label>
+          <input id="edit-quantity" type="number" min="1" step="1" />
+        </div>
+        <div class="form-group">
+          <label for="edit-destination"><span data-i18n="destinationLabel">Destination</span> <span class="req">*</span></label>
+          <input id="edit-destination" type="text" />
+        </div>
+        <div class="form-group">
+          <label for="edit-reference"><span data-i18n="referenceLabel">Reference No.</span> <span class="req">*</span></label>
+          <input id="edit-reference" type="text" />
+        </div>
+        <div class="form-group">
+          <label for="edit-date"><span data-i18n="outboundDateLabel">Outbound Date</span> <span class="req">*</span></label>
+          <input id="edit-date" type="date" />
+        </div>
+        <div class="form-group span-2">
+          <label for="edit-notes" data-i18n="notesLabel">Notes</label>
+          <textarea id="edit-notes" rows="2"></textarea>
+        </div>
+
+        <div class="e1-box span-2">
+          <label class="checkbox-row">
+            <input type="checkbox" id="edit-flag-e1" />
+            <span><strong>Exception E1:</strong> Flag picked goods mismatch (<em>Under Correction</em> — blocks confirmation until resolved)</span>
+          </label>
+          <label class="checkbox-row hidden" id="edit-resolve-e1-row">
+            <input type="checkbox" id="edit-resolve-e1" />
+            <span><strong>Resolve E1:</strong> Discrepancy corrected — return transaction to <em>Queued</em></span>
+          </label>
+          <div class="form-group">
+            <label for="edit-discrepancy-reason">Discrepancy Reason (required if flagging E1)</label>
+            <input id="edit-discrepancy-reason" type="text" placeholder="e.g. Physical picked count differed from order..." />
+          </div>
+        </div>
+
+        <div class="modal-footer span-2">
+          <button type="button" id="edit-cancel-tx-btn" class="btn btn-danger">Cancel Transaction</button>
+          <div class="spacer"></div>
+          <button type="button" class="btn btn-ghost" data-close-modal="edit-modal">Close</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- SRS Pop-Up Message Modal -->
+  <div id="popup-modal" class="modal-backdrop hidden" role="alertdialog" aria-modal="true">
+    <div class="modal-card small">
+      <div class="modal-header">
+        <h3 id="popup-title">System Notice</h3>
+        <button type="button" class="icon-close" data-close-modal="popup-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="popup-message" class="popup-msg"></p>
+        <p id="popup-meta" class="popup-meta"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="popup-modal">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
